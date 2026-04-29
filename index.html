@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro Timer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #f5f0eb;
+      --card:        #fffcf9;
+      --text-dark:   #2c2825;
+      --text-mid:    #7a6f68;
+      --text-light:  #b5a99f;
+      --accent-red:  #e8847a;
+      --accent-blue: #85afc4;
+      --accent-green:#8dbfa0;
+      --ring-track:  #e8e0d8;
+      --shadow:      0 8px 40px rgba(44,40,37,.09);
+      --radius:      20px;
+      --transition:  .35s cubic-bezier(.4,0,.2,1);
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Soft blobs in background */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 420px; height: 420px;
+      background: radial-gradient(circle, #f5c3bb88, transparent 70%);
+      top: -100px; right: -80px;
+    }
+    body::after {
+      width: 380px; height: 380px;
+      background: radial-gradient(circle, #a8d4e688, transparent 70%);
+      bottom: -80px; left: -60px;
+    }
+
+    .container {
+      position: relative; z-index: 1;
+      width: 100%; max-width: 420px;
+      padding: 0 24px;
+    }
+
+    /* Mode tabs */
+    .modes {
+      display: flex;
+      gap: 6px;
+      background: #ede6de;
+      border-radius: 50px;
+      padding: 5px;
+      margin-bottom: 28px;
+    }
+    .mode-btn {
+      flex: 1;
+      padding: 9px 0;
+      border: none;
+      background: transparent;
+      border-radius: 50px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-mid);
+      cursor: pointer;
+      transition: var(--transition);
+      letter-spacing: .3px;
+    }
+    .mode-btn.active {
+      background: var(--card);
+      color: var(--text-dark);
+      box-shadow: 0 2px 10px rgba(44,40,37,.1);
+    }
+
+    /* Card */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 44px 40px 36px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      border: 1.5px solid rgba(255,255,255,.7);
+      pointer-events: none;
+    }
+
+    /* SVG ring */
+    .ring-wrap {
+      position: relative;
+      width: 220px; height: 220px;
+      margin: 0 auto 32px;
+    }
+    .ring-svg {
+      width: 100%; height: 100%;
+      transform: rotate(-90deg);
+    }
+    .ring-track {
+      fill: none;
+      stroke: var(--ring-track);
+      stroke-width: 8;
+    }
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent-red);
+      stroke-width: 8;
+      stroke-linecap: round;
+      transition: stroke-dashoffset .9s linear, stroke .4s ease;
+    }
+
+    /* Time display inside ring */
+    .time-display {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+    .time-text {
+      font-family: 'DM Serif Display', serif;
+      font-size: 54px;
+      letter-spacing: -2px;
+      color: var(--text-dark);
+      line-height: 1;
+      transition: color .3s;
+    }
+    .session-label {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-light);
+    }
+
+    /* Pomodoro dots */
+    .pomodoro-dots {
+      display: flex;
+      gap: 7px;
+      justify-content: center;
+      margin-bottom: 28px;
+    }
+    .dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--ring-track);
+      transition: background var(--transition), transform var(--transition);
+    }
+    .dot.filled {
+      background: var(--accent-red);
+      transform: scale(1.1);
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    .btn {
+      border: none;
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      transition: var(--transition);
+    }
+    .btn-primary {
+      background: var(--accent-red);
+      color: #fff;
+      border-radius: 50px;
+      padding: 14px 44px;
+      font-size: 15px;
+      letter-spacing: .4px;
+      box-shadow: 0 4px 18px rgba(232,132,122,.35);
+    }
+    .btn-primary:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); filter: brightness(.96); }
+
+    .btn-icon {
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      background: #f0e9e2;
+      color: var(--text-mid);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .btn-icon:hover { background: #e6ddd5; color: var(--text-dark); transform: scale(1.05); }
+    .btn-icon:active { transform: scale(.97); }
+
+    /* Mode-based color shifts */
+    body.mode-short .ring-progress { stroke: var(--accent-blue); }
+    body.mode-short .btn-primary { background: var(--accent-blue); box-shadow: 0 4px 18px rgba(133,175,196,.4); }
+    body.mode-short .dot.filled { background: var(--accent-blue); }
+
+    body.mode-long .ring-progress { stroke: var(--accent-green); }
+    body.mode-long .btn-primary { background: var(--accent-green); box-shadow: 0 4px 18px rgba(141,191,160,.4); }
+    body.mode-long .dot.filled { background: var(--accent-green); }
+
+    /* Motivational footer */
+    .quote {
+      margin-top: 24px;
+      font-size: 12.5px;
+      color: var(--text-light);
+      font-style: italic;
+      letter-spacing: .2px;
+      min-height: 18px;
+      transition: opacity .4s;
+    }
+
+    /* Pulsing animation when running */
+    @keyframes pulse-ring {
+      0%, 100% { opacity: 1; }
+      50% { opacity: .82; }
+    }
+    .running .ring-wrap { animation: pulse-ring 2s ease-in-out infinite; }
+  </style>
+</head>
+<body class="mode-focus">
+
+<div class="container">
+
+  <div class="modes">
+    <button class="mode-btn active" data-mode="focus" onclick="setMode('focus')">Focus</button>
+    <button class="mode-btn" data-mode="short"  onclick="setMode('short')">Short Break</button>
+    <button class="mode-btn" data-mode="long"   onclick="setMode('long')">Long Break</button>
+  </div>
+
+  <div class="card" id="card">
+    <div class="ring-wrap">
+      <svg class="ring-svg" viewBox="0 0 220 220" id="ringsvg">
+        <circle class="ring-track"    cx="110" cy="110" r="96"/>
+        <circle class="ring-progress" cx="110" cy="110" r="96" id="ringProg"/>
+      </svg>
+      <div class="time-display">
+        <span class="time-text" id="timeText">25:00</span>
+        <span class="session-label" id="sessionLabel">Session 1</span>
+      </div>
+    </div>
+
+    <div class="pomodoro-dots" id="dots">
+      <div class="dot filled" data-i="0"></div>
+      <div class="dot" data-i="1"></div>
+      <div class="dot" data-i="2"></div>
+      <div class="dot" data-i="3"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn btn-icon" title="Reset" onclick="resetTimer()">↺</button>
+      <button class="btn btn-primary" id="startPauseBtn" onclick="toggleTimer()">Start</button>
+      <button class="btn btn-icon" title="Skip" onclick="skipSession()">⟶</button>
+    </div>
+  </div>
+
+  <p class="quote" id="quote">Deep work begins with a single focused session.</p>
+</div>
+
+<script>
+  // — Config —
+  const DURATIONS = { focus: 25*60, short: 5*60, long: 15*60 };
+  const QUOTES = {
+    focus: [
+      "Deep work begins with a single focused session.",
+      "Every expert was once a beginner who kept going.",
+      "Small steps, compounded daily, move mountains.",
+      "Your future self is watching — make them proud.",
+    ],
+    short: [
+      "Rest is not a reward — it's part of the process.",
+      "Step away. Let your mind breathe.",
+      "Recharge. The work will be there when you return.",
+    ],
+    long: [
+      "A longer rest for a longer stretch ahead.",
+      "You've earned this. Take it fully.",
+      "Recovery is where growth quietly happens.",
+    ],
+  };
+
+  // — State —
+  let mode         = 'focus';
+  let totalSeconds = DURATIONS[mode];
+  let remaining    = totalSeconds;
+  let isRunning    = false;
+  let intervalId   = null;
+  let sessionCount = 1;       // 1-4 pomodoros before long break
+  let completedPomodoros = 0;
+
+  // — DOM refs —
+  const timeText      = document.getElementById('timeText');
+  const sessionLabel  = document.getElementById('sessionLabel');
+  const startPauseBtn = document.getElementById('startPauseBtn');
+  const ringProg      = document.getElementById('ringProg');
+  const card          = document.getElementById('card');
+  const quoteEl       = document.getElementById('quote');
+  const dots          = document.querySelectorAll('.dot');
+
+  // Circumference of r=96 circle
+  const CIRC = 2 * Math.PI * 96;
+  ringProg.style.strokeDasharray = CIRC;
+
+  // — Helpers —
+  function fmt(s) {
+    const m = Math.floor(s / 60).toString().padStart(2,'0');
+    const sec = (s % 60).toString().padStart(2,'0');
+    return `${m}:${sec}`;
+  }
+
+  function updateRing() {
+    const pct    = remaining / totalSeconds;
+    const offset = CIRC * (1 - pct);
+    ringProg.style.strokeDashoffset = offset;
+  }
+
+  function updateDots() {
+    dots.forEach((d, i) => {
+      d.classList.toggle('filled', i < completedPomodoros);
+    });
+  }
+
+  function setQuote() {
+    const pool = QUOTES[mode];
+    quoteEl.style.opacity = 0;
+    setTimeout(() => {
+      quoteEl.textContent = pool[Math.floor(Math.random() * pool.length)];
+      quoteEl.style.opacity = 1;
+    }, 200);
+  }
+
+  function render() {
+    timeText.textContent = fmt(remaining);
+    document.title = `${fmt(remaining)} · Pomodoro`;
+    updateRing();
+  }
+
+  // — Mode switching —
+  function setMode(m) {
+    pauseTimer();
+    mode         = m;
+    totalSeconds = DURATIONS[m];
+    remaining    = totalSeconds;
+
+    document.body.className = m === 'focus' ? 'mode-focus' : m === 'short' ? 'mode-short' : 'mode-long';
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+
+    sessionLabel.textContent = m === 'focus' ? `Session ${sessionCount}` : m === 'short' ? 'Short Break' : 'Long Break';
+    startPauseBtn.textContent = 'Start';
+    setQuote();
+    render();
+  }
+
+  // — Timer core —
+  function startTimer() {
+    if (remaining <= 0) return;
+    isRunning = true;
+    startPauseBtn.textContent = 'Pause';
+    card.classList.add('running');
+    intervalId = setInterval(tick, 1000);
+  }
+
+  function pauseTimer() {
+    isRunning = false;
+    clearInterval(intervalId);
+    intervalId = null;
+    startPauseBtn.textContent = 'Resume';
+    card.classList.remove('running');
+  }
+
+  function toggleTimer() {
+    if (remaining <= 0) { resetTimer(); return; }
+    isRunning ? pauseTimer() : startTimer();
+  }
+
+  function tick() {
+    remaining--;
+    render();
+    if (remaining <= 0) {
+      clearInterval(intervalId);
+      intervalId = null;
+      isRunning  = false;
+      card.classList.remove('running');
+      onComplete();
+    }
+  }
+
+  function onComplete() {
+    startPauseBtn.textContent = 'Start';
+    // Play a soft beep via Web Audio
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25, 0.5].forEach(delay => {
+        const osc  = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = 660;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(.18, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + delay + .35);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + .35);
+      });
+    } catch(e) {}
+
+    if (mode === 'focus') {
+      completedPomodoros = Math.min(completedPomodoros + 1, 4);
+      updateDots();
+      if (completedPomodoros >= 4) {
+        completedPomodoros = 0;
+        sessionCount = 1;
+        updateDots();
+        setTimeout(() => setMode('long'), 400);
+      } else {
+        sessionCount++;
+        setTimeout(() => setMode('short'), 400);
+      }
+    } else {
+      sessionLabel.textContent = `Session ${sessionCount}`;
+      setTimeout(() => setMode('focus'), 400);
+    }
+  }
+
+  function resetTimer() {
+    pauseTimer();
+    remaining    = totalSeconds;
+    startPauseBtn.textContent = 'Start';
+    render();
+  }
+
+  function skipSession() {
+    pauseTimer();
+    remaining = 0;
+    render();
+    onComplete();
+  }
+
+  // — Init —
+  setQuote();
+  render();
+  updateDots();
+</script>
+</body>
+</html>
